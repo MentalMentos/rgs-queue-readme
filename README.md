@@ -31,8 +31,8 @@
 
 ## Статусы:
     - NEW — заявка готова к созданию полиса.
-    - CREATE — полис создан во Вирту, есть ExternalId.
-    - ACCEPT — полис акцептован во Вирту.
+    - CREATED — полис создан во Вирту, есть ExternalId.
+    - ACCEPTED — полис акцептован во Вирту.
     - SENT — полис отправлен клиенту на email.
 
 ## Диспетчер-воркер использует константы с наборами статусов:
@@ -41,7 +41,7 @@
     CreateAcceptInsuranceStatuses — для возобновления незавершённых задач сразу в acceptChan.
 ```
 ```text
-При старте: подбирает все заявки в статусах CREATE/ACCEPT и сразу кладёт их в acceptChan — это позволяет возобновить незавершённые цепочки.
+При старте: подбирает все заявки в статусах CREATED/ACCEPTED и сразу кладёт их в acceptChan — это позволяет возобновить незавершённые цепочки.
 ```
 
 ## Последовательность:
@@ -49,20 +49,21 @@
 0) Приходит вебхук на php об успешной оплаты, php передает данные в го(вебхуком)
 1) Заявка создается в БД  ──>  статус NEW  (Attempts=0)
 2) dispatcher(раз в 20 секунд) → createChan:
-    CreatePolicy → ok:   STATUS=CREATE, ExternalId заполнен → acceptChan
+    CreatePolicy → ok:   STATUS=CREATEED, ExternalId заполнен → acceptChan
     → err: Attempts++, STATUS без изменений
 3) acceptWorker:
-    если STATUS=ACCEPT (рестарт/доведение цепочки):
+    если STATUS=ACCEPTED (ретрай/доведение цепочки(отправляем на почту)):
         только SendPolicyToEmail → STATUS=SENT
     иначе:
-        AcceptPolicy → ok: STATUS=ACCEPT
+        AcceptPolicy → ok: STATUS=ACCEPTED
                      → err: Attempts++, приступаем к следующему полису
     затем SendPolicyToEmail → STATUS=SENT
 ```
+
 ## Диспетчер:
 ```text
     При старте: 
-        подбирает все заявки в статусах CREATE/ACCEPT и 
+        подбирает все заявки в статусах CREATED/ACCEPTED и 
         сразу кладёт их в acceptChan — это позволяет возобновить незавершённые цепочки.
     
     Далее в цикле:
@@ -78,16 +79,16 @@
 1)createWorker:
     Virtu.CreatePolicy(companyId, request):
         Ok: заполняет ExternalId, прокидывает его в q.RgsPolicyRequest.Policy.ID, 
-                меняет State=CREATE, сохраняет в БД, передаёт q в acceptChan.
+                меняет State=CREATED, сохраняет в БД, передаёт q в acceptChan.
         Error: логирует, инкрементит Attempts (Attempts+1), сохраняет в БД. 
                 Заявка будет подобрана позже, если не достигнут maxRetry.
 
 2)acceptWorker:
-    Если State==ACCEPT: 
+    Если State==ACCEPTED: 
         сразу SendPolicyToEmail, затем State=SENT.
     Иначе:
         Virtu.AcceptPolicy(companyId, request):
-            OK: State=ACCEPT, сохраняет; затем SendPolicyToEmail → State=SENT.  
+            OK: State=ACCEPTED, сохраняет; затем SendPolicyToEmail → State=SENT.  
             Error: инкремент Attempts, сохранить.
 ```
 ## Отправка email
@@ -99,5 +100,5 @@
 
 
 ## Также есть крон задача, которая раз в день уведомляет людей, страховки которых закончатся через 5 дней.
-## При этом человек может ПРОДЛИТЬ ргс страховку в последние 5 дней месяца.Если у него нет страховки на следующий месяц, 
-## тогда он может оформить ее в любой день текущего месяца.
+
+## При этом человек может ПРОДЛИТЬ ргс страховку в последние 5 дней месяца.Если у него нет страховки на следующий месяц, тогда он может оформить ее в любой день текущего месяца.
