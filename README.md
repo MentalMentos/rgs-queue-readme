@@ -45,6 +45,7 @@
 ```
 
 ## Последовательность:
+```text
 0) Приходит вебхук на php об успешной оплаты, php передает данные в го(вебхуком)
 1) Заявка создается в БД  ──>  статус NEW  (Attempts=0)
 2) dispatcher(раз в 20 секунд) → createChan:
@@ -57,7 +58,7 @@
         AcceptPolicy → ok: STATUS=ACCEPT
                      → err: Attempts++, приступаем к следующему полису
     затем SendPolicyToEmail → STATUS=SENT
-
+```
 ## Диспетчер:
 ```text
     При старте: 
